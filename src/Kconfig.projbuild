@@ -1,0 +1,104 @@
+menu "XINTIAO heartbeat synchronization"
+
+    config XINTIAO_WIFI_SSID
+        string "Wi-Fi SSID"
+        default "CHANGE_ME"
+
+    config XINTIAO_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config XINTIAO_HEARTBEAT_URL
+        string "HTTPS heartbeat URL"
+        default "https://example.com/api/heartbeat"
+        help
+            This firmware accepts only an https:// URL.
+
+    config XINTIAO_DEVICE_ID
+        string "Device ID sent as X-Device-ID"
+        default "xintiao-01"
+
+    config XINTIAO_API_KEY
+        string "Optional API key sent as X-API-Key"
+        default ""
+
+    config XINTIAO_HEARTBEAT_INTERVAL_MS
+        int "Successful synchronization interval (ms)"
+        range 1000 86400000
+        default 30000
+
+    config XINTIAO_ERROR_RETRY_MS
+        int "Retry delay after HTTPS or UART failure (ms)"
+        range 500 3600000
+        default 5000
+
+    config XINTIAO_HTTP_TIMEOUT_MS
+        int "HTTPS request timeout (ms)"
+        range 1000 120000
+        default 10000
+
+    config XINTIAO_SNTP_SERVER
+        string "SNTP server used before HTTPS"
+        default "pool.ntp.org"
+
+    config XINTIAO_SNTP_TIMEOUT_MS
+        int "SNTP synchronization timeout (ms)"
+        range 1000 120000
+        default 15000
+
+    config XINTIAO_HTTP_RESPONSE_MAX_LEN
+        int "Maximum heartbeat JSON size (bytes)"
+        range 256 16384
+        default 4096
+
+    config XINTIAO_TOKEN_MAX_LEN
+        int "Maximum token length (bytes)"
+        range 16 1024
+        default 256
+
+    config XINTIAO_UART_PORT
+        int "UART controller number"
+        range 1 2
+        default 1
+
+    config XINTIAO_UART_TX_GPIO
+        int "UART TX GPIO (XIAO D6 is GPIO43)"
+        range 0 48
+        default 43
+
+    config XINTIAO_UART_RX_GPIO
+        int "UART RX GPIO (XIAO D7 is GPIO44)"
+        range 0 48
+        default 44
+
+    config XINTIAO_UART_BAUD_RATE
+        int "UART baud rate"
+        range 9600 2000000
+        default 115200
+
+    config XINTIAO_UART_REQUIRE_ACK
+        bool "Require a valid ACK from STM32"
+        default y
+
+    config XINTIAO_UART_ACK_TIMEOUT_MS
+        int "STM32 ACK timeout (ms)"
+        depends on XINTIAO_UART_REQUIRE_ACK
+        range 10 10000
+        default 500
+
+    config XINTIAO_UART_RETRY_COUNT
+        int "UART send attempts"
+        range 1 10
+        default 3
+
+    config XINTIAO_UART_TX_TIMEOUT_MS
+        int "UART transmit completion timeout (ms)"
+        range 10 10000
+        default 1000
+
+    config XINTIAO_SYNC_TASK_STACK_SIZE
+        int "Synchronization task stack size (bytes)"
+        range 6144 32768
+        default 12288
+
+endmenu
