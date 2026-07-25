@@ -1,60 +1,69 @@
-menu "XINTIAO heartbeat synchronization"
+menu "XINTIAO browser control"
 
     config XINTIAO_WIFI_SSID
-        string "Wi-Fi SSID"
-        default "CHANGE_ME"
+        string "Optional station Wi-Fi SSID"
+        default ""
+        help
+            Leave empty to use the XINTIAO SoftAP only.
 
     config XINTIAO_WIFI_PASSWORD
-        string "Wi-Fi password"
+        string "Optional station Wi-Fi password"
         default ""
 
-    config XINTIAO_HEARTBEAT_URL
-        string "HTTPS heartbeat URL"
-        default "https://example.com/api/heartbeat"
+    config XINTIAO_AP_PASSWORD
+        string "XINTIAO SoftAP WPA2 password"
+        default "CHANGE_ME_AP"
         help
-            This firmware accepts only an https:// URL.
+            Must be 8..63 characters and must be changed before the control service starts.
+
+    config XINTIAO_PAIRING_PIN
+        string "Six-digit browser pairing PIN"
+        default "000000"
+        help
+            Must contain exactly six decimal digits and must be changed before use.
 
     config XINTIAO_DEVICE_ID
-        string "Device ID sent as X-Device-ID"
+        string "Device ID"
         default "xintiao-01"
 
-    config XINTIAO_API_KEY
-        string "Optional API key sent as X-API-Key"
-        default ""
+    config XINTIAO_MDNS_HOSTNAME
+        string "mDNS hostname without .local"
+        default "xintiao"
 
     config XINTIAO_HEARTBEAT_INTERVAL_MS
-        int "Successful synchronization interval (ms)"
-        range 1000 86400000
+        int "Browser heartbeat interval (ms)"
+        range 500 5000
+        default 1000
+
+    config XINTIAO_LEASE_TIMEOUT_MS
+        int "Browser and STM32 lease timeout (ms)"
+        range 2000 15000
+        default 3500
+
+    config XINTIAO_PAIRING_WINDOW_MS
+        int "Physical pairing confirmation window (ms)"
+        range 5000 120000
         default 30000
 
-    config XINTIAO_ERROR_RETRY_MS
-        int "Retry delay after HTTPS or UART failure (ms)"
-        range 500 3600000
-        default 5000
+    config XINTIAO_SESSION_MAX_MS
+        int "Maximum browser session lifetime (ms)"
+        range 60000 14400000
+        default 1800000
 
-    config XINTIAO_HTTP_TIMEOUT_MS
-        int "HTTPS request timeout (ms)"
-        range 1000 120000
-        default 10000
+    config XINTIAO_PAIRING_LOCKOUT_MS
+        int "Pairing lockout after three failures (ms)"
+        range 10000 600000
+        default 60000
 
-    config XINTIAO_SNTP_SERVER
-        string "SNTP server used before HTTPS"
-        default "pool.ntp.org"
+    config XINTIAO_WS_MAX_FRAME_LEN
+        int "Maximum WebSocket JSON frame size (bytes)"
+        range 128 2048
+        default 512
 
-    config XINTIAO_SNTP_TIMEOUT_MS
-        int "SNTP synchronization timeout (ms)"
-        range 1000 120000
-        default 15000
-
-    config XINTIAO_HTTP_RESPONSE_MAX_LEN
-        int "Maximum heartbeat JSON size (bytes)"
-        range 256 16384
-        default 4096
-
-    config XINTIAO_TOKEN_MAX_LEN
-        int "Maximum token length (bytes)"
-        range 16 1024
-        default 256
+    config XINTIAO_PAIR_BUTTON_GPIO
+        int "Physical pairing button GPIO (XIAO BOOT is GPIO0)"
+        range 0 48
+        default 0
 
     config XINTIAO_UART_PORT
         int "UART controller number"
@@ -95,10 +104,5 @@ menu "XINTIAO heartbeat synchronization"
         int "UART transmit completion timeout (ms)"
         range 10 10000
         default 1000
-
-    config XINTIAO_SYNC_TASK_STACK_SIZE
-        int "Synchronization task stack size (bytes)"
-        range 6144 32768
-        default 12288
 
 endmenu

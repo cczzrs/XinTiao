@@ -1,89 +1,85 @@
+#include <ctype.h>
 #include <stdbool.h>
-#include <stdint.h>
+#include <stddef.h>
 #include <string.h>
-
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
 
 #include "esp_err.h"
 #include "esp_log.h"
-#include "esp_random.h"
 #include "nvs_flash.h"
 
-#include "heartbeat_client.h"
-#include "time_sync.h"
 #include "uart_token.h"
+#include "web_server.h"
 #include "wifi_manager.h"
 
 static const char *TAG = "xintiao";
 
-static bool configuration_is_valid(void)
+static bool pairing_pin_is_configured(void)
 {
-    if (CONFIG_XINTIAO_WIFI_SSID[0] == '\0' ||
-        strcmp(CONFIG_XINTIAO_WIFI_SSID, "CHANGE_ME") == 0) {
-        ESP_LOGE(TAG, "Wi-Fi SSID is not configured; run 'pio run -t menuconfig'");
+    if (strlen(CONFIG_XINTIAO_PAIRING_PIN) != 6 ||
+        strcmp(CONFIG_XINTIAO_PAIRING_PIN, "000000") == 0) {
+        return false;
+    }
+    for (size_t index = 0; index < 6; ++index) {
+        if (!isdigit((unsigned char)CONFIG_XINTIAO_PAIRING_PIN[index])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool identifier_is_safe(const char *value, bool allow_underscore_and_dot)
+{
+    size_t length = strlen(value);
+    if (length == 0 || length > 63 ||
+        !isalnum((unsigned char)value[0]) ||
+        !isalnum((unsigned char)value[length - 1])) {
         return false;
     }
 
-    if (strncmp(CONFIG_XINTIAO_HEARTBEAT_URL, "https://", 8) != 0 ||
-        strstr(CONFIG_XINTIAO_HEARTBEAT_URL, "example.com") != NULL) {
-        ESP_LOGE(TAG, "A real HTTPS heartbeat URL must be configured");
+    for (size_t index = 1; index + 1 < length; ++index) {
+        unsigned char character = (unsigned char)value[index];
+        if (!isalnum(character) &&
+            character != '-' &&
+            !(allow_underscore_and_dot && (character == '_' || character == '.'))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool configuration_is_valid(void)
+{
+    size_t ap_password_length = strlen(CONFIG_XINTIAO_AP_PASSWORD);
+    if (ap_password_length < 8 ||
+        ap_password_length > 63 ||
+        strcmp(CONFIG_XINTIAO_AP_PASSWORD, "CHANGE_ME_AP") == 0) {
+        ESP_LOGE(TAG,
+                 "Configure an 8..63 character SoftAP password with menuconfig");
+        return false;
+    }
+
+    if (!pairing_pin_is_configured()) {
+        ESP_LOGE(TAG,
+                 "Configure a non-default six-digit pairing PIN with menuconfig");
+        return false;
+    }
+
+    if (!identifier_is_safe(CONFIG_XINTIAO_MDNS_HOSTNAME, false)) {
+        ESP_LOGE(TAG, "mDNS hostname must contain only letters, digits, and interior hyphens");
+        return false;
+    }
+
+    if (!identifier_is_safe(CONFIG_XINTIAO_DEVICE_ID, true)) {
+        ESP_LOGE(TAG, "Device ID contains an unsafe character");
+        return false;
+    }
+
+    if (CONFIG_XINTIAO_HEARTBEAT_INTERVAL_MS >= CONFIG_XINTIAO_LEASE_TIMEOUT_MS) {
+        ESP_LOGE(TAG, "Heartbeat interval must be shorter than the lease timeout");
         return false;
     }
 
     return true;
-}
-
-static void token_sync_task(void *argument)
-{
-    (void)argument;
-
-    char token[CONFIG_XINTIAO_TOKEN_MAX_LEN + 1];
-    uint32_t sequence = esp_random();
-    if (sequence == 0) {
-        sequence = 1;
-    }
-
-    for (;;) {
-        ESP_LOGI(TAG, "Waiting for Wi-Fi...");
-        wifi_manager_wait_connected();
-
-        esp_err_t err = time_sync_wait();
-        if (err != ESP_OK) {
-            ESP_LOGW(TAG, "System time synchronization failed: %s", esp_err_to_name(err));
-            vTaskDelay(pdMS_TO_TICKS(CONFIG_XINTIAO_ERROR_RETRY_MS));
-            continue;
-        }
-
-        size_t token_length = 0;
-        err = heartbeat_client_fetch_token(token, sizeof(token), &token_length);
-        if (err != ESP_OK) {
-            ESP_LOGW(TAG, "Heartbeat fetch failed: %s", esp_err_to_name(err));
-            vTaskDelay(pdMS_TO_TICKS(CONFIG_XINTIAO_ERROR_RETRY_MS));
-            continue;
-        }
-
-        uint32_t current_sequence = sequence++;
-        if (sequence == 0) {
-            sequence = 1;
-        }
-
-        ESP_LOGI(TAG, "Heartbeat accepted (token length=%u), synchronizing UART sequence=%lu",
-                 (unsigned)token_length, (unsigned long)current_sequence);
-
-        err = uart_token_send(current_sequence, token, token_length);
-        memset(token, 0, sizeof(token));
-
-        if (err == ESP_OK) {
-            ESP_LOGI(TAG, "Token synchronization completed, sequence=%lu",
-                     (unsigned long)current_sequence);
-            vTaskDelay(pdMS_TO_TICKS(CONFIG_XINTIAO_HEARTBEAT_INTERVAL_MS));
-        } else {
-            ESP_LOGW(TAG, "STM32 did not confirm sequence=%lu: %s",
-                     (unsigned long)current_sequence, esp_err_to_name(err));
-            vTaskDelay(pdMS_TO_TICKS(CONFIG_XINTIAO_ERROR_RETRY_MS));
-        }
-    }
 }
 
 void app_main(void)
@@ -95,24 +91,15 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(err);
 
-    ESP_ERROR_CHECK(uart_token_init());
-
     if (!configuration_is_valid()) {
-        ESP_LOGE(TAG, "Configuration invalid; synchronization task was not started");
+        ESP_LOGE(TAG, "Configuration invalid; browser control service was not started");
         return;
     }
 
+    ESP_ERROR_CHECK(uart_token_init());
     ESP_ERROR_CHECK(wifi_manager_init());
-    ESP_ERROR_CHECK(time_sync_init());
+    ESP_ERROR_CHECK(web_server_start());
 
-    BaseType_t created = xTaskCreate(token_sync_task,
-                                     "token_sync",
-                                     CONFIG_XINTIAO_SYNC_TASK_STACK_SIZE,
-                                     NULL,
-                                     5,
-                                     NULL);
-    if (created != pdPASS) {
-        ESP_LOGE(TAG, "Failed to create token synchronization task");
-        abort();
-    }
+    ESP_LOGI(TAG,
+             "XINTIAO browser control started; heartbeat does not directly enable motors");
 }

@@ -6,10 +6,12 @@ idf_component_register(
     PRIV_REQUIRES
         driver
         esp_event
-        esp_http_client
+        esp_http_server
+        esp_https_server
         esp_netif
         esp_wifi
         json
+        mdns
         mbedtls
         nvs_flash
 )
